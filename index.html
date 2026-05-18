@@ -1,0 +1,519 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>课程未签到名单导出</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;600;700&family=ZCOOL+XiaoWei&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg-1: #f6f2eb;
+        --bg-2: #f0e7d8;
+        --ink: #2b2420;
+        --muted: #6a5f57;
+        --accent: #c45a2a;
+        --accent-2: #2f6f6d;
+        --card: #fffaf2;
+        --border: #e4d6c2;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: 'Noto Sans SC', sans-serif;
+        color: var(--ink);
+        background:
+          radial-gradient(1200px 700px at 10% 10%, #fff7e8, var(--bg-1)) fixed,
+          radial-gradient(900px 600px at 90% 20%, #f5ead6, transparent) fixed,
+          linear-gradient(120deg, var(--bg-1), var(--bg-2));
+        min-height: 100vh;
+      }
+      .hero {
+        padding: 32px 20px 12px;
+        text-align: center;
+      }
+      .title {
+        font-family: 'ZCOOL XiaoWei', serif;
+        font-size: clamp(28px, 4vw, 44px);
+        letter-spacing: 1px;
+        margin: 0 0 6px;
+      }
+      .subtitle {
+        margin: 0;
+        color: var(--muted);
+        font-size: 14px;
+      }
+      .shell {
+        max-width: 980px;
+        margin: 0 auto;
+        padding: 16px 16px 40px;
+      }
+      .grid {
+        display: grid;
+        gap: 16px;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 16px;
+        box-shadow: 0 10px 30px rgba(52, 40, 28, 0.08);
+      }
+      .card h3 {
+        margin: 0 0 12px;
+        font-size: 16px;
+        letter-spacing: 0.5px;
+      }
+      .field {
+        display: grid;
+        gap: 8px;
+        margin-bottom: 12px;
+      }
+      label {
+        font-weight: 600;
+      }
+      input[type='file'],
+      select {
+        padding: 10px;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: #fff;
+      }
+      .actions {
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      button {
+        border: none;
+        border-radius: 999px;
+        padding: 10px 18px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .primary {
+        background: var(--accent);
+        color: #fff;
+      }
+      .ghost {
+        background: transparent;
+        color: var(--accent);
+        border: 1px solid var(--accent);
+      }
+      .stats {
+        display: grid;
+        gap: 8px;
+        color: var(--muted);
+        font-size: 14px;
+      }
+      .table-wrap {
+        overflow: auto;
+        border-radius: 12px;
+        border: 1px solid var(--border);
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        background: #fff;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 10px 12px;
+        border-bottom: 1px solid var(--border);
+      }
+      th {
+        background: #f9f2e4;
+        font-size: 14px;
+      }
+      .note {
+        margin-top: 8px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: #fef1e1;
+        border: 1px solid #f0c9a6;
+        color: #8b4a2a;
+        border-radius: 999px;
+        padding: 2px 8px;
+        font-size: 12px;
+      }
+      .error {
+        color: #a12b2b;
+        font-size: 13px;
+      }
+      @media (max-width: 600px) {
+        .actions {
+          flex-direction: column;
+        }
+        button {
+          width: 100%;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="hero">
+      <h1 class="title">课程未签到名单导出</h1>
+      <p class="subtitle">
+        选择课程与已签到名单，自动生成未签到名单（学号+姓名）
+      </p>
+    </div>
+    <div class="shell">
+      <div class="grid">
+        <div class="card">
+          <h3>1. 选择文件</h3>
+          <div class="field">
+            <label for="courseSelect">选择课程</label>
+            <select id="courseSelect" disabled>
+              <option value="">加载课程中...</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="signedFile">已签到名单（含姓名、课程两栏）</label>
+            <input type="file" id="signedFile" accept=".xlsx,.xls,.csv" />
+          </div>
+          <div class="actions">
+            <button class="primary" id="generateBtn">生成未签到名单</button>
+            <button class="ghost" id="downloadBtn" disabled>下载 CSV</button>
+          </div>
+          <div id="errorBox" class="error"></div>
+        </div>
+        <div class="card">
+          <h3>2. 结果预览</h3>
+          <div class="stats" id="statsBox">
+            <span class="badge">等待上传</span>
+          </div>
+          <div class="table-wrap" id="tableWrap" style="display: none">
+            <table>
+              <thead>
+                <tr>
+                  <th>学号</th>
+                  <th>姓名</th>
+                </tr>
+              </thead>
+              <tbody id="resultBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+    <script>
+      const signedInput = document.getElementById('signedFile')
+      const courseSelect = document.getElementById('courseSelect')
+      const generateBtn = document.getElementById('generateBtn')
+      const downloadBtn = document.getElementById('downloadBtn')
+      const errorBox = document.getElementById('errorBox')
+      const statsBox = document.getElementById('statsBox')
+      const resultBody = document.getElementById('resultBody')
+      const tableWrap = document.getElementById('tableWrap')
+
+      const courseFiles = [
+        { name: 'Web程序设计', file: 'Web程序设计.csv' },
+        {
+          name: '下一代互联网技术-何萧玲',
+          file: '下一代互联网技术-何萧玲.csv'
+        },
+        { name: '人机交互技术-牛玉贞', file: '人机交互技术-牛玉贞.csv' },
+        { name: '模式识别-苏雅茹', file: '模式识别-苏雅茹.csv' },
+        { name: '编译原理-何振峰', file: '编译原理-何振峰.csv' },
+        { name: '编译原理-林秋月', file: '编译原理-林秋月.csv' },
+        { name: '编译原理-柯嵩宇', file: '编译原理-柯嵩宇.csv' },
+        { name: '网络信息安全-钟尚平', file: '网络信息安全-钟尚平.csv' },
+        {
+          name: '计算机动画与游戏设计基础-余春艳',
+          file: '计算机动画与游戏设计基础-余春艳.csv'
+        },
+        { name: '计算机系统结构-尚艳艳', file: '计算机系统结构-尚艳艳.csv' },
+        { name: '计算机系统结构-林嘉雯', file: '计算机系统结构-林嘉雯.csv' },
+        { name: '计算机系统结构-罗欢', file: '计算机系统结构-罗欢.csv' },
+        { name: '高级人工智能-汤云波', file: '高级人工智能-汤云波.csv' },
+        { name: '高级人工智能-郑海清', file: '高级人工智能-郑海清.csv' }
+      ]
+      let signedRows = []
+      let missingRows = []
+
+      const normalize = (value) => String(value || '').trim()
+
+      const headerAliases = {
+        id: ['学号', '学籍号', '学生编号'],
+        name: ['姓名', '名字'],
+        course: ['课程', '课程名', '科目']
+      }
+
+      function findHeaderKey(keys, aliases) {
+        const lowerKeys = keys.map((key) => normalize(key).toLowerCase())
+        for (const alias of aliases) {
+          const aliasLower = alias.toLowerCase()
+          const idx = lowerKeys.indexOf(aliasLower)
+          if (idx !== -1) return keys[idx]
+        }
+        return null
+      }
+
+      function readWorkbook(file) {
+        return new Promise((resolve, reject) => {
+          if (!window.XLSX) {
+            reject(new Error('XLSX_NOT_LOADED'))
+            return
+          }
+          const reader = new FileReader()
+          reader.onload = (event) => {
+            try {
+              const data = new Uint8Array(event.target.result)
+              const workbook = XLSX.read(data, { type: 'array' })
+              resolve(workbook)
+            } catch (err) {
+              reject(err)
+            }
+          }
+          reader.onerror = () => reject(new Error('无法读取文件'))
+          reader.readAsArrayBuffer(file)
+        })
+      }
+
+      function readTextFile(file) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader()
+          reader.onload = (event) => resolve(event.target.result || '')
+          reader.onerror = () => reject(new Error('无法读取文件'))
+          reader.readAsText(file)
+        })
+      }
+
+      function parseCsv(text) {
+        const rows = []
+        let row = []
+        let value = ''
+        let inQuotes = false
+        const source = String(text || '').replace(/^\ufeff/, '')
+
+        for (let i = 0; i < source.length; i += 1) {
+          const char = source[i]
+          if (inQuotes) {
+            if (char === '"') {
+              if (source[i + 1] === '"') {
+                value += '"'
+                i += 1
+              } else {
+                inQuotes = false
+              }
+            } else {
+              value += char
+            }
+          } else if (char === '"') {
+            inQuotes = true
+          } else if (char === ',') {
+            row.push(value)
+            value = ''
+          } else if (char === '\n') {
+            row.push(value)
+            rows.push(row)
+            row = []
+            value = ''
+          } else if (char !== '\r') {
+            value += char
+          }
+        }
+
+        row.push(value)
+        if (row.length > 1 || row[0] !== '') {
+          rows.push(row)
+        }
+        return rows
+      }
+
+      function toJsonRowsFromCsv(text) {
+        const rows = parseCsv(text)
+        if (!rows.length) return []
+        const headers = rows[0].map((header) => normalize(header))
+        return rows
+          .slice(1)
+          .filter((row) => row.some((cell) => normalize(cell)))
+          .map((row) => {
+            const obj = {}
+            headers.forEach((header, index) => {
+              obj[header] = row[index] ?? ''
+            })
+            return obj
+          })
+      }
+
+      function toJsonRows(workbook, sheetName) {
+        const sheet = workbook.Sheets[sheetName]
+        if (!sheet) return []
+        return XLSX.utils.sheet_to_json(sheet, { defval: '', raw: false })
+      }
+
+      function renderStats({ total, signed, missing, course }) {
+        statsBox.innerHTML = `
+          <span class="badge">课程：${course || '-'}</span>
+          <span>总人数：${total}</span>
+          <span>已签到：${signed}</span>
+          <span>未签到：${missing}</span>
+        `
+      }
+
+      function renderTable(rows) {
+        resultBody.innerHTML = rows
+          .map(
+            (row) =>
+              `<tr><td>${row.id || ''}</td><td>${row.name || ''}</td></tr>`
+          )
+          .join('')
+        tableWrap.style.display = rows.length ? 'block' : 'none'
+      }
+
+      function setError(message) {
+        errorBox.textContent = message
+      }
+
+      function loadCourseOptions() {
+        if (!courseFiles.length) {
+          courseSelect.innerHTML = '<option value="">未找到课程名单</option>'
+          courseSelect.disabled = true
+          return
+        }
+
+        courseSelect.innerHTML = courseFiles
+          .slice()
+          .sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans'))
+          .map((item) => `<option value="${item.name}">${item.name}</option>`)
+          .join('')
+        courseSelect.disabled = false
+      }
+
+      loadCourseOptions()
+
+      signedInput.addEventListener('change', async (event) => {
+        setError('')
+        const file = event.target.files[0]
+        if (!file) return
+        try {
+          const ext = file.name.toLowerCase().split('.').pop()
+          if (ext === 'csv') {
+            const text = await readTextFile(file)
+            signedRows = toJsonRowsFromCsv(text)
+          } else {
+            const workbook = await readWorkbook(file)
+            const firstSheet = workbook.SheetNames[0]
+            signedRows = toJsonRows(workbook, firstSheet)
+          }
+        } catch (err) {
+          if (err && err.message === 'XLSX_NOT_LOADED') {
+            setError('已签到名单读取失败：Excel 解析库未加载，请联网或改用 CSV。')
+          } else {
+            setError('已签到名单读取失败，请确认文件格式。')
+          }
+        }
+      })
+
+      generateBtn.addEventListener('click', async () => {
+        setError('')
+        missingRows = []
+
+        if (!signedRows.length) {
+          setError('请先上传已签到名单。')
+          return
+        }
+
+        const course = courseSelect.value
+        const courseItem = courseFiles.find((item) => item.name === course)
+        if (!courseItem) {
+          setError('未找到对应课程名单文件。')
+          return
+        }
+
+        let rosterRows = []
+        try {
+          const response = await fetch(
+            `课程名单/${encodeURIComponent(courseItem.file)}`
+          )
+          if (!response.ok) {
+            throw new Error('课程名单读取失败')
+          }
+          const rosterText = await response.text()
+          rosterRows = toJsonRowsFromCsv(rosterText)
+        } catch (err) {
+          setError('课程名单读取失败，请用本地服务器打开本页。')
+          return
+        }
+        if (!rosterRows.length) {
+          setError('课程名单为空或无法读取。')
+          return
+        }
+
+        const rosterKeys = Object.keys(rosterRows[0] || {})
+        const signedKeys = Object.keys(signedRows[0] || {})
+
+        const rosterIdKey = findHeaderKey(rosterKeys, headerAliases.id)
+        const rosterNameKey = findHeaderKey(rosterKeys, headerAliases.name)
+        const signedNameKey = findHeaderKey(signedKeys, headerAliases.name)
+        const signedCourseKey = findHeaderKey(signedKeys, headerAliases.course)
+
+        if (!rosterNameKey || !rosterIdKey) {
+          setError('课程名单中未找到学号/姓名表头。')
+          return
+        }
+        if (!signedNameKey || !signedCourseKey) {
+          setError('已签到名单中未找到姓名/课程表头。')
+          return
+        }
+
+        const signedNameSet = new Set(
+          signedRows
+            .filter((row) => normalize(row[signedCourseKey]) === course)
+            .map((row) => normalize(row[signedNameKey]))
+            .filter(Boolean)
+        )
+
+        missingRows = rosterRows
+          .map((row) => ({
+            id: normalize(row[rosterIdKey]),
+            name: normalize(row[rosterNameKey])
+          }))
+          .filter((row) => row.name && !signedNameSet.has(row.name))
+
+        renderStats({
+          total: rosterRows.length,
+          signed: rosterRows.length - missingRows.length,
+          missing: missingRows.length,
+          course
+        })
+        renderTable(missingRows)
+        downloadBtn.disabled = missingRows.length === 0
+      })
+
+      downloadBtn.addEventListener('click', () => {
+        if (!missingRows.length) return
+        const header = ['学号', '姓名']
+        const lines = [header.join(',')].concat(
+          missingRows.map((row) => `${row.id},${row.name}`)
+        )
+        const csv = '\ufeff' + lines.join('\n')
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+        const url = URL.createObjectURL(blob)
+        const link = document.createElement('a')
+        link.href = url
+        link.download = `未签到名单_${courseSelect.value || '课程'}.csv`
+        document.body.appendChild(link)
+        link.click()
+        link.remove()
+        URL.revokeObjectURL(url)
+      })
+    </script>
+  </body>
+</html>
