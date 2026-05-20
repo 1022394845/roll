@@ -167,7 +167,7 @@
     <div class="hero">
       <h1 class="title">课程未签到名单导出</h1>
       <p class="subtitle">
-        选择课程与已签到名单，自动生成未签到名单（学号+姓名）
+        上传已签到名单，自动识别课程并生成未签到名单（学号+姓名）
       </p>
     </div>
     <div class="shell">
@@ -175,18 +175,12 @@
         <div class="card">
           <h3>1. 选择文件</h3>
           <div class="field">
-            <label for="courseSelect">选择课程</label>
-            <select id="courseSelect" disabled>
-              <option value="">加载课程中...</option>
-            </select>
-          </div>
-          <div class="field">
             <label for="signedFile">已签到名单（含姓名、课程两栏）</label>
             <input type="file" id="signedFile" accept=".xlsx,.xls,.csv" />
           </div>
           <div class="actions">
             <button class="primary" id="generateBtn">生成未签到名单</button>
-            <button class="ghost" id="downloadBtn" disabled>下载 CSV</button>
+            <button class="ghost" id="downloadBtn" disabled>下载全部 CSV</button>
           </div>
           <div id="errorBox" class="error"></div>
         </div>
@@ -195,17 +189,8 @@
           <div class="stats" id="statsBox">
             <span class="badge">等待上传</span>
           </div>
-          <div class="table-wrap" id="tableWrap" style="display: none">
-            <table>
-              <thead>
-                <tr>
-                  <th>学号</th>
-                  <th>姓名</th>
-                </tr>
-              </thead>
-              <tbody id="resultBody"></tbody>
-            </table>
-          </div>
+          <div id="warningBox" class="note"></div>
+          <div id="resultsContainer"></div>
         </div>
       </div>
     </div>
@@ -213,13 +198,12 @@
     <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
     <script>
       const signedInput = document.getElementById('signedFile')
-      const courseSelect = document.getElementById('courseSelect')
       const generateBtn = document.getElementById('generateBtn')
       const downloadBtn = document.getElementById('downloadBtn')
       const errorBox = document.getElementById('errorBox')
       const statsBox = document.getElementById('statsBox')
-      const resultBody = document.getElementById('resultBody')
-      const tableWrap = document.getElementById('tableWrap')
+      const resultsContainer = document.getElementById('resultsContainer')
+      const warningBox = document.getElementById('warningBox')
 
       const courseFiles = [
         { name: 'Web程序设计', file: 'Web程序设计.csv' },
@@ -244,7 +228,7 @@
         { name: '高级人工智能-郑海清', file: '高级人工智能-郑海清.csv' }
       ]
       let signedRows = []
-      let missingRows = []
+      let latestResults = []
 
       const normalize = (value) => String(value || '').trim()
 
@@ -367,36 +351,62 @@
         `
       }
 
-      function renderTable(rows) {
-        resultBody.innerHTML = rows
-          .map(
-            (row) =>
-              `<tr><td>${row.id || ''}</td><td>${row.name || ''}</td></tr>`
-          )
+      function renderGroupedResults(results, missingRosterCourses) {
+        if (!results.length) {
+          statsBox.innerHTML = '<span class="badge">没有可生成的课程</span>'
+          resultsContainer.innerHTML = ''
+          warningBox.textContent = ''
+          return
+        }
+
+        const totalCourses = results.length
+        const totalPeople = results.reduce((sum, item) => sum + item.total, 0)
+        const totalSigned = results.reduce((sum, item) => sum + item.signed, 0)
+        const totalMissing = results.reduce((sum, item) => sum + item.missing, 0)
+        statsBox.innerHTML = `
+          <span class="badge">课程数：${totalCourses}</span>
+          <span>总人数：${totalPeople}</span>
+          <span>已签到：${totalSigned}</span>
+          <span>未签到：${totalMissing}</span>
+        `
+
+        warningBox.textContent = missingRosterCourses.length
+          ? `以下课程未找到名单文件：${missingRosterCourses.join('、')}`
+          : ''
+
+        resultsContainer.innerHTML = results
+          .map((item) => {
+            const rowsHtml = item.rows
+              .map(
+                (row) =>
+                  `<tr><td>${row.id || ''}</td><td>${row.name || ''}</td></tr>`
+              )
+              .join('')
+            return `
+              <div class="table-wrap" style="margin-top: 12px;">
+                <table>
+                  <thead>
+                    <tr>
+                      <th colspan="2">
+                        ${item.course}（总${item.total} 已签到${item.signed} 未签到${item.missing}）
+                      </th>
+                    </tr>
+                    <tr>
+                      <th>学号</th>
+                      <th>姓名</th>
+                    </tr>
+                  </thead>
+                  <tbody>${rowsHtml}</tbody>
+                </table>
+              </div>
+            `
+          })
           .join('')
-        tableWrap.style.display = rows.length ? 'block' : 'none'
       }
 
       function setError(message) {
         errorBox.textContent = message
       }
-
-      function loadCourseOptions() {
-        if (!courseFiles.length) {
-          courseSelect.innerHTML = '<option value="">未找到课程名单</option>'
-          courseSelect.disabled = true
-          return
-        }
-
-        courseSelect.innerHTML = courseFiles
-          .slice()
-          .sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans'))
-          .map((item) => `<option value="${item.name}">${item.name}</option>`)
-          .join('')
-        courseSelect.disabled = false
-      }
-
-      loadCourseOptions()
 
       signedInput.addEventListener('change', async (event) => {
         setError('')
@@ -423,96 +433,110 @@
 
       generateBtn.addEventListener('click', async () => {
         setError('')
-        missingRows = []
+        latestResults = []
+        warningBox.textContent = ''
 
         if (!signedRows.length) {
           setError('请先上传已签到名单。')
           return
         }
 
-        const course = courseSelect.value
-        const courseItem = courseFiles.find((item) => item.name === course)
-        if (!courseItem) {
-          setError('未找到对应课程名单文件。')
-          return
-        }
-
-        let rosterRows = []
-        try {
-          const response = await fetch(
-            `课程名单/${encodeURIComponent(courseItem.file)}`
-          )
-          if (!response.ok) {
-            throw new Error('课程名单读取失败')
-          }
-          const rosterText = await response.text()
-          rosterRows = toJsonRowsFromCsv(rosterText)
-        } catch (err) {
-          setError('课程名单读取失败，请用本地服务器打开本页。')
-          return
-        }
-        if (!rosterRows.length) {
-          setError('课程名单为空或无法读取。')
-          return
-        }
-
-        const rosterKeys = Object.keys(rosterRows[0] || {})
         const signedKeys = Object.keys(signedRows[0] || {})
-
-        const rosterIdKey = findHeaderKey(rosterKeys, headerAliases.id)
-        const rosterNameKey = findHeaderKey(rosterKeys, headerAliases.name)
         const signedNameKey = findHeaderKey(signedKeys, headerAliases.name)
         const signedCourseKey = findHeaderKey(signedKeys, headerAliases.course)
 
-        if (!rosterNameKey || !rosterIdKey) {
-          setError('课程名单中未找到学号/姓名表头。')
-          return
-        }
         if (!signedNameKey || !signedCourseKey) {
           setError('已签到名单中未找到姓名/课程表头。')
           return
         }
 
-        const signedNameSet = new Set(
-          signedRows
-            .filter((row) => normalize(row[signedCourseKey]) === course)
-            .map((row) => normalize(row[signedNameKey]))
-            .filter(Boolean)
-        )
-
-        missingRows = rosterRows
-          .map((row) => ({
-            id: normalize(row[rosterIdKey]),
-            name: normalize(row[rosterNameKey])
-          }))
-          .filter((row) => row.name && !signedNameSet.has(row.name))
-
-        renderStats({
-          total: rosterRows.length,
-          signed: rosterRows.length - missingRows.length,
-          missing: missingRows.length,
-          course
+        const signedByCourse = new Map()
+        signedRows.forEach((row) => {
+          const courseName = normalize(row[signedCourseKey])
+          const personName = normalize(row[signedNameKey])
+          if (!courseName || !personName) return
+          if (!signedByCourse.has(courseName)) {
+            signedByCourse.set(courseName, new Set())
+          }
+          signedByCourse.get(courseName).add(personName)
         })
-        renderTable(missingRows)
-        downloadBtn.disabled = missingRows.length === 0
+
+        const missingRosterCourses = []
+        const results = []
+
+        for (const [courseName, signedSet] of signedByCourse.entries()) {
+          const courseItem = courseFiles.find((item) => item.name === courseName)
+          if (!courseItem) {
+            missingRosterCourses.push(courseName)
+            continue
+          }
+
+          let rosterRows = []
+          try {
+            const response = await fetch(
+              `课程名单/${encodeURIComponent(courseItem.file)}`
+            )
+            if (!response.ok) {
+              throw new Error('课程名单读取失败')
+            }
+            const rosterText = await response.text()
+            rosterRows = toJsonRowsFromCsv(rosterText)
+          } catch (err) {
+            setError('课程名单读取失败，请用本地服务器打开本页。')
+            return
+          }
+
+          if (!rosterRows.length) {
+            continue
+          }
+
+          const rosterKeys = Object.keys(rosterRows[0] || {})
+          const rosterIdKey = findHeaderKey(rosterKeys, headerAliases.id)
+          const rosterNameKey = findHeaderKey(rosterKeys, headerAliases.name)
+
+          if (!rosterNameKey || !rosterIdKey) {
+            continue
+          }
+
+          const missing = rosterRows
+            .map((row) => ({
+              id: normalize(row[rosterIdKey]),
+              name: normalize(row[rosterNameKey])
+            }))
+            .filter((row) => row.name && !signedSet.has(row.name))
+
+          results.push({
+            course: courseName,
+            total: rosterRows.length,
+            signed: rosterRows.length - missing.length,
+            missing: missing.length,
+            rows: missing
+          })
+        }
+
+        latestResults = results
+        renderGroupedResults(results, missingRosterCourses)
+        downloadBtn.disabled = results.length === 0
       })
 
       downloadBtn.addEventListener('click', () => {
-        if (!missingRows.length) return
-        const header = ['学号', '姓名']
-        const lines = [header.join(',')].concat(
-          missingRows.map((row) => `${row.id},${row.name}`)
-        )
-        const csv = '\ufeff' + lines.join('\n')
-        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
-        const url = URL.createObjectURL(blob)
-        const link = document.createElement('a')
-        link.href = url
-        link.download = `未签到名单_${courseSelect.value || '课程'}.csv`
-        document.body.appendChild(link)
-        link.click()
-        link.remove()
-        URL.revokeObjectURL(url)
+        if (!latestResults.length) return
+        latestResults.forEach((result) => {
+          const header = ['学号', '姓名']
+          const lines = [header.join(',')].concat(
+            result.rows.map((row) => `${row.id},${row.name}`)
+          )
+          const csv = '\ufeff' + lines.join('\n')
+          const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+          const url = URL.createObjectURL(blob)
+          const link = document.createElement('a')
+          link.href = url
+          link.download = `未签到名单_${result.course}.csv`
+          document.body.appendChild(link)
+          link.click()
+          link.remove()
+          URL.revokeObjectURL(url)
+        })
       })
     </script>
   </body>
